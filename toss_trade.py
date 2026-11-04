@@ -167,7 +167,11 @@ class Toss:
                 if e.code == 401 and not getattr(self, "_retried_401", False):
                     body_txt = ""
                     try:
-                        body_txt = e.read().decode()
+                        raw401 = e.read() or b""
+                        if raw401[:2] == b"\x1f\x8b":       # gzip 본문(11/4 422 에서 확인)
+                            import gzip
+                            raw401 = gzip.decompress(raw401)
+                        body_txt = raw401.decode("utf-8", "replace")
                     except Exception:
                         pass
                     if "token-revoked" in body_txt or "revoked" in body_txt:
@@ -201,6 +205,13 @@ class Toss:
             raw = e.read() or b""
         except Exception:
             raw = b""
+        # ⚠️ 2026-11-04 IT 매도 422 의 본문이 gzip 압축째 와서 글자가 깨져 이유를 몰랐다.
+        if raw[:2] == b"\x1f\x8b":
+            try:
+                import gzip
+                raw = gzip.decompress(raw)
+            except Exception:
+                pass
         try:
             j = json.loads(raw or b"{}")
         except Exception:
