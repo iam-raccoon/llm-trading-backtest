@@ -90,6 +90,17 @@ DEADLINE = 240
 MIN_ORDER_USD = 5.0
 
 
+def paper_px(t, sym, fallback):
+    """페이퍼 체결가 = 실행 시점의 토스 현재가(실전이 장 시작 직후 시장가로 사던 것과 같게).
+    조회가 안 되면 신호 종가로 대신한다."""
+    try:
+        r = t.price(sym, market="US") or []
+        v = float(r[0]["lastPrice"]) if r else 0.0
+        return v if v > 0 else float(fallback)
+    except Exception:
+        return float(fallback)
+
+
 def load_state():
     if os.path.exists(STATE):
         try:
@@ -385,7 +396,8 @@ def main(a):
     if live and os.environ.get("TOSS_LIVE") != "1":
         print("  ⚠️ --live 인데 TOSS_LIVE!=1 — 페이퍼로만 진행")
         live = False
-    if live:
+    # 페이퍼도 장중에만 돈다 — 체결가를 '실행 시점 현재가'로 기록하기 때문(2026-11-07 실전 중단 후 페이퍼 전환)
+    if not a.signals:
         ok, why = market_window()
         print(f"  장 시간 확인: {why}")
         if not ok:
@@ -461,9 +473,9 @@ def main(a):
                     had_error = True
                     continue
         else:
-            exit_px = x["close"]
+            exit_px = paper_px(t, sym, x["close"])
             got = p["qty"] * exit_px
-            print(f"  ▣ [페이퍼] 청산 {sym} @${exit_px:,.2f}")
+            print(f"  ▣ [페이퍼] 청산 {sym} @${exit_px:,.2f} (신호 종가 ${x['close']:,.2f})")
         st["cash"] += got * (1 - COST / 100 / 2) if not live else got
         ret = (exit_px / p["entry"] - 1) * 100 - COST
         st["closed"].append({"sym": sym, "name": p.get("name", ""), "ret": round(ret, 2),
@@ -508,7 +520,8 @@ def main(a):
             print(f"  돌파 후보 {len(cands)}개")
             # ★ 그림자 기록용(v34): 오늘 돌파 후보 전체를 남긴다. 매매에는 안 쓴다.
             # us_news_shadow.py 가 이 목록으로 최근 8-K 악재 여부를 따로 표시한다.
-            if live:
+            # (실전 중단 뒤 페이퍼에서도 계속 쌓이게 live 조건을 뺐다)
+            if not a.signals:
                 try:
                     asof = max(x["asof"] for _, x in ind.values())
                     with open(CANDS_LOG, "a", encoding="utf-8") as fo:
@@ -569,8 +582,9 @@ def main(a):
                     print(f"  ▶ [실매수] {s_} ${amt:.2f} → {qty:.6f}주 @${entry:,.2f} "
                           f"(신호가 대비 {(entry/px-1)*100:+.2f}%)")
                 else:
-                    qty, entry = amt / px, px
-                    print(f"  ▶ [페이퍼] {s_} ${amt:.2f} @${px:,.2f}")
+                    fpx = paper_px(t, s_, px)
+                    qty, entry = amt / fpx, fpx
+                    print(f"  ▶ [페이퍼] {s_} ${amt:.2f} @${fpx:,.2f} (신호가 대비 {(fpx / px - 1) * 100:+.2f}%)")
                 st["cash"] -= amt
                 free -= 1
                 st["pos"][s_] = {"qty": qty, "entry": entry, "peak": entry,
@@ -593,8 +607,9 @@ def main(a):
         st["cash"] = cash
         src = "실계좌"
     else:
-        mv = st["cash"] + sum(p["qty"] * p["entry"] for p in st["pos"].values())
-        src = "장부"
+        # 보유분을 현재가로 평가(전에는 매수가 그대로라 평가액이 움직이지 않았다)
+        mv = st["cash"] + sum(p["qty"] * paper_px(t, s, p["entry"]) for s, p in st["pos"].items())
+        src = "장부·현재가"
     print(f"\n  평가액({src}) ${mv:,.2f} ({(mv/CAP_USD-1)*100:+.2f}%)")
     clean = [c["ret"] for c in st["closed"] if not c.get("tainted")]
     if st["closed"]:
