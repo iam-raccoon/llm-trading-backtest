@@ -2,7 +2,7 @@
 
 **질문 하나를 끝까지 검증한 기록** — *"LLM이 스스로 판단해서 거래하면 돈을 버는가?"*
 
-**답: 아니오.** LLM에게 매매를 맡기는 구성 **7가지**(입력 3종 · 팩터 생성 · 리스크 게이트 · 최신 모델 교체 · 멀티에이전트)를 전부 시험했고 전부 기각됐다. 살아남은 건 LLM이 없는 규칙 전략 두 개다.
+**답: 아니오.** LLM에게 매매를 맡기는 구성 **8가지**(입력 3종 · 팩터 생성 · 리스크 게이트 · 최신 모델 교체 · 멀티에이전트 · 크립토 모델 키우기·생각 모드)를 전부 시험했고 전부 기각됐다. 살아남은 건 LLM이 없는 규칙 전략 두 개다.
 
 실전 배포(젯슨 라이브)는 → **[edge-llm-trading-bot](https://github.com/iam-raccoon/edge-llm-trading-bot)**. 여기서 결론 → 저기서 실행.
 
@@ -26,6 +26,7 @@
 | **리스크 이벤트 게이트** | 천장 측정(완벽 작동 가정) | ❌ **+0.013%p** (거래비용 0.24%p) |
 | **최신 모델로 교체** | qwen3.6:35b·gemma4:12b, 697건 재판정 | ❌ 판정은 19~26% 달라져도 **알파 불변** |
 | **멀티에이전트(앙상블)** | 3모델 만장일치, 추가 호출 0회 | ❌ **A 단독과 소수점까지 동일** |
+| **모델 키우기·생각 켜기 (크립토 매매)** | qwen3:14b→30b→qwen4 35B-A3B, 생각 OFF/ON, 진입만 LLM · 3.4일+90일×2 | ❌ **7판 전부 추세추종 규칙봇에 짐** (8장) |
 
 **세 가지 입력 구성이 전부 같은 방식으로 실패했다** — 인샘플에서 좋고 아웃오브샘플에서 무너진다. 입력을 바꿔도 결과가 같다는 건 문제가 입력이 아니라 **과제 자체**(LLM에게 가격 예측을 시키는 것)에 있다는 뜻이다.
 
@@ -85,6 +86,7 @@
 | `rule_engine.py` `llm_engine.py` | 규칙봇 / LLM 판단 엔진 |
 | `backtest.py` `meanrev_backtest.py` `hybrid_backtest.py` | 대결 루프 / 평균회귀 / 하이브리드 |
 | `regime_adaptive.py` `regime_llm.py` `htf_vs_v4.py` | v4 국면적응 · 국면판단 규칙 vs LLM |
+| `llm_entry_bot.py` | 2라운드: 진입만 LLM · 청산은 규칙 (`backtest_long.py --llm-trader/--llm-entry --strata [--think]`) |
 
 ### 국내주식 트랙
 | 파일 | 역할 |
@@ -129,6 +131,8 @@ pip install -r requirements.txt
 
 # 크립토 규칙봇 vs LLM
 python backtest.py --days 7 --cpu --model qwen3:30b
+# 2라운드: qwen4(Strata, OpenAI 호환 8090) — 90일 다국면, 생각 ON, 진입만 LLM
+python backtest_long.py --tag recent --llm-trader --llm-entry --strata [--think]
 
 # 국내주식 트랙
 python surge_backtest.py --slip 0.003      # 급등추격

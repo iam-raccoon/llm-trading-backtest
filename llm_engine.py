@@ -103,6 +103,22 @@ def ask_llm(paper, snapshot, ts):
         f"위 상황에서 각 종목에 대한 매매 결정을 내려라.\n"
         f"출력 형식(JSON): {OUT_SPEC}"
     )
+    if config.LLM_BACKEND == "strata":
+        body = {
+            "model": config.STRATA_MODEL,
+            "messages": [
+                {"role": "system", "content": SYSTEM},
+                {"role": "user", "content": prompt},
+            ],
+            "temperature": config.LLM_TEMPERATURE,
+            "max_tokens": 12000 if config.LLM_THINK else 4000,
+            "chat_template_kwargs": {"enable_thinking": bool(config.LLM_THINK)},
+            "response_format": {"type": "json_schema",
+                                "json_schema": {"name": "decisions", "schema": OUT_SCHEMA}},
+        }
+        r = requests.post(config.STRATA_URL, json=body, timeout=config.LLM_TIMEOUT)
+        r.raise_for_status()
+        return _parse(r.json()["choices"][0]["message"]["content"] or "")
     payload = {
         "model": config.LLM_MODEL,
         "messages": [

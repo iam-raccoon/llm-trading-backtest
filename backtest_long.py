@@ -18,6 +18,9 @@ from regime_adaptive import RegimeAdaptiveBot, classify_regime
 CADENCE = 6      # 시간봉 6개 = 6시간마다 판단
 WARMUP = 65      # 시간봉 워밍업(ma60)
 USE_LLM = False  # --llm 시 LLM 국면분류 봇 추가
+OUT_SUFFIX = ""  # 결과 파일 꼬리표 (예: _think)
+USE_LLM_ENTRY = False  # 12/14 2R-A: --llm-entry 시 진입만 LLM·청산은 규칙
+USE_LLM_TRADER = False  # 12/13 2R: --llm-trader 시 LLM봇(진입·청산 자율, v3 프롬프트) 추가
 
 
 def load_long(days=90, to_date=None, tag="recent"):
@@ -61,6 +64,12 @@ def run(days=90, to_date=None, tag="recent"):
     if USE_LLM:
         from regime_llm import LLMRegimeBot
         bots["국면적응(LLM)"] = LLMRegimeBot(Paper("국면적응(LLM)"))
+    if USE_LLM_TRADER:
+        from llm_engine import LLMBot
+        bots["LLM봇"] = LLMBot(Paper("LLM봇"))
+    if USE_LLM_ENTRY:
+        from llm_entry_bot import LLMEntryBot
+        bots["LLM진입+규칙청산"] = LLMEntryBot(Paper("LLM진입+규칙청산"))
     reg = Counter()
     btc_reg_timeline = []
     t0 = time.time()
@@ -80,7 +89,7 @@ def run(days=90, to_date=None, tag="recent"):
             reg[classify_regime(d)] += 1
         if ref in snap:
             btc_reg_timeline.append(classify_regime(snap[ref]))
-        if USE_LLM and (n % 10 == 0 or n == len(idx) - 1):
+        if (USE_LLM or USE_LLM_TRADER or USE_LLM_ENTRY) and (n % 10 == 0 or n == len(idx) - 1):
             print(f"[bt] {n+1}/{len(idx)} {ts} | {time.time()-t0:.0f}s", flush=True)
 
     def stat(paper):
@@ -105,6 +114,15 @@ def run(days=90, to_date=None, tag="recent"):
         e, r, m, n, w = stat(b.paper)
         print(f"  {name:<16} {e:>11,} {r:>7} {m:>7} {n:>5} {w:>6}")
     print("=" * 64)
+    import json
+    rd = os.path.join(os.path.dirname(__file__), "results")
+    for key, fname in (("LLM봇", "llmtrader"), ("LLM진입+규칙청산", "llmentry")):
+        if key in bots:
+            b = bots[key]
+            sfx = (OUT_SUFFIX or "")
+            json.dump({"trades": b.paper.trades, "decisions": b.decision_log},
+                      open(os.path.join(rd, f"long_{fname}_{tag}{sfx}.json"), "w", encoding="utf-8"),
+                      ensure_ascii=False, indent=1, default=str)
     # LLM 국면판단이 규칙과 얼마나 일치했나
     for name, b in bots.items():
         if hasattr(b, "agree") and b.total:
@@ -120,7 +138,20 @@ if __name__ == "__main__":
     ap.add_argument("--llm", action="store_true", help="LLM 국면분류 봇 추가")
     ap.add_argument("--cpu", action="store_true", help="순수 CPU 추론")
     ap.add_argument("--model", type=str, default=None, help="LLM 모델 (예 qwen3:8b)")
+    ap.add_argument("--llm-trader", action="store_true", help="LLM봇(자율매매) 추가")
+    ap.add_argument("--strata", action="store_true", help="qwen4(Strata 8090)로 판단")
+    ap.add_argument("--llm-entry", action="store_true", help="진입만 LLM·청산은 규칙 봇 추가")
+    ap.add_argument("--think", action="store_true", help="Strata 생각 ON")
     a = ap.parse_args()
+    if a.llm_entry:
+        USE_LLM_ENTRY = True
+    if a.think:
+        config.LLM_THINK = True
+        OUT_SUFFIX = "_think"
+    if a.llm_trader:
+        USE_LLM_TRADER = True
+    if a.strata:
+        config.LLM_BACKEND = "strata"
     if a.llm:
         USE_LLM = True
     if a.cpu:
