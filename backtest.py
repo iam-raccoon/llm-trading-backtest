@@ -125,7 +125,11 @@ if __name__ == "__main__":
     ap.add_argument("--model", type=str, default=None, help="LLM 모델 오버라이드 (예: qwen3:8b)")
     ap.add_argument("--throttle", type=int, default=None, help="LLM 호출 사이 대기초(밤 wedge 방지)")
     ap.add_argument("--cpu", action="store_true", help="순수 CPU 추론(num_gpu=0, GPU 안 씀)")
+    ap.add_argument("--strata", action="store_true", help="qwen4(Strata 8090)로 판단")
     args = ap.parse_args()
+    if args.strata:
+        config.LLM_BACKEND = "strata"
+        print(f"[bt] LLM 백엔드: Strata {config.STRATA_MODEL}")
     if args.cpu:
         config.NUM_GPU = 0
         print("[bt] CPU 전용 모드 (num_gpu=0)")

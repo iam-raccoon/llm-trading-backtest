@@ -36,6 +36,12 @@ OLLAMA_URL = "http://127.0.0.1:11434/api/chat"
 LLM_MODEL = "qwen3:14b"
 LLM_TEMPERATURE = 0.3
 
+# 12/13 2R: qwen4(Strata, OpenAI 호환) 백엔드. "ollama" | "strata"
+LLM_BACKEND = "ollama"
+STRATA_URL = "http://127.0.0.1:8090/v1/chat/completions"
+STRATA_MODEL = "qwen4-ko-uncensored"
+LLM_THINK = False  # 12/14 2R-B: True 면 Strata 생각 ON
+
 # CPU 강제용: 0 = GPU 아예 안 씀(wedge 위험 0). None = ollama 자동(GPU 사용)
 NUM_GPU = None
 
